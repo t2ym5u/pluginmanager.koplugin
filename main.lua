@@ -196,10 +196,11 @@ parse_json = _parse_json
 -- whole session, used or not. All the Plugin Manager needs until then is
 -- above: its menu entry, the settings / manifest cache and the daily
 -- background check. Everything else -- screens, installs, updates, Discover,
--- patches (~200 KB of code) -- lives in manager.lua, which adds its methods
--- to PluginManager the first time one of them is called. Each one is a stub
--- here until then; test_startup_spec.lua checks this list against
--- manager.lua.
+-- patches (~200 KB of code) -- lives in manager.lua and the parts it loads
+-- on demand (pminstall.lua, pmlist.lua, pmdiscover.lua, ...), which add
+-- their methods to PluginManager the first time one of them is called. Each
+-- one is a stub here until then; test_startup_spec.lua checks this list
+-- against manager.lua and its parts.
 local MANAGER_METHODS = {
     "isVersionIgnored",
     "setIgnoredVersion",

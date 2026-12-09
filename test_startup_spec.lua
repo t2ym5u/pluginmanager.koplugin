@@ -53,11 +53,16 @@ describe("main.lua at KOReader startup", function()
         end)
     end)
 
-    it("stubs exactly the methods manager.lua defines", function()
+    it("stubs exactly the methods manager.lua and its parts define", function()
         local PM = fresh_main()
-        local f = assert(io.open(DIR .. "manager.lua")); local src = f:read("*a"); f:close()
+        PM:new{ ui = fake_ui }:isVersionIgnored("sudoku", "1.0")  -- loads manager.lua, not its parts
+        local files = { "manager.lua" }
+        for part in pairs(PM.MANAGER_PARTS) do files[#files + 1] = part .. ".lua" end
         local defined = {}
-        for name in src:gmatch("\nfunction PluginManager:([%w_]+)%(") do defined[#defined + 1] = name end
+        for _, file in ipairs(files) do
+            local f = assert(io.open(DIR .. file)); local src = f:read("*a"); f:close()
+            for name in src:gmatch("\nfunction PluginManager:([%w_]+)%(") do defined[#defined + 1] = name end
+        end
         local listed = {}
         for _, name in ipairs(PM.MANAGER_METHODS) do listed[#listed + 1] = name end
         table.sort(defined); table.sort(listed)

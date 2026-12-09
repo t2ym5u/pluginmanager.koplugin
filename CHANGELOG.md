@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.9.0] - 2026-12-09
+
+### Changed
+- Internal refactor, no visible change: `manager.lua` is split into parts
+  loaded the first time they are used (`pminstall.lua`, `pmlist.lua`,
+  `pmdiscover.lua`, `pmpatches.lua`, `pmmaintenance.lua`), with shared
+  helpers in `pmutil.lua` and `pmgithub.lua`. Opening the home screen now
+  loads about 76 KB of code instead of 264 KB. Before Plugin Manager
+  replaces its own files, it loads every part not loaded yet.
+
 ## [1.8.0] - 2026-12-09
 
 ### Security
