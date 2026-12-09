@@ -77,6 +77,32 @@ describe("PluginManager instances (one per FileManager / ReaderUI)", function()
     assert.are.equal(0, decodes)
   end)
 
+  -- The manifest used to sit in the settings file, read whole by KOReader at
+  -- every start (318 KB at startup for a 300 KB budget, audit 2026-12-08).
+  it("moves a manifest cached in the settings file to a file of its own", function()
+    local PM = load_pm()
+    PM:new{ ui = fake_ui }:init()
+    assert.is_nil(disk[SETTINGS].manifest_json)
+    local f = assert(io.open(ROOT .. "/cache/pluginmanager/manifest.json", "rb"))
+    assert.are.equal(MANIFEST, f:read("*a"))
+    f:close()
+    local b = PM:new{ ui = fake_ui }
+    b:init()
+    assert.are.equal("sudoku", b:getManifest().plugins[1].id)
+  end)
+
+  it("saves a fetched manifest to its file, not to the settings", function()
+    local PM = load_pm()
+    local a = PM:new{ ui = fake_ui }
+    a:init()
+    a:saveManifestCache({ plugins = {} })
+    assert.is_nil(disk[SETTINGS].manifest_json)
+    assert.is_number(disk[SETTINGS].last_check)
+    local f = assert(io.open(ROOT .. "/cache/pluginmanager/manifest.json", "rb"))
+    assert.are.equal('{"plugins":[]}', f:read("*a"))
+    f:close()
+  end)
+
   it("starts afresh once the settings file was deleted (Delete plugin settings)", function()
     local PM = load_pm()
     PM:new{ ui = fake_ui }:init()

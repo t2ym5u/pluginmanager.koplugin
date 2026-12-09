@@ -76,7 +76,7 @@ local function entry(id, zip_body, zip_extra)
   local e = {
     id = id, dir = id .. ".koplugin", fullname = id:gsub("^%l", string.upper), version = "2.5.0",
     files = { "_meta.lua", "board.lua" },
-    raw_base_url = "https://x/" .. id .. "/",
+    raw_base_url = "https://raw.githubusercontent.com/t2ym5u/" .. id .. "/",
     sha256 = { ["_meta.lua"] = fake_sha(META), ["board.lua"] = fake_sha(BOARD) },
   }
   if zip_body then
@@ -106,8 +106,8 @@ end
 
 local function per_file_server(id, t)
   t = t or {}
-  t["https://x/" .. id .. "/_meta.lua"] = META
-  t["https://x/" .. id .. "/board.lua"] = BOARD
+  t["https://raw.githubusercontent.com/t2ym5u/" .. id .. "/_meta.lua"] = META
+  t["https://raw.githubusercontent.com/t2ym5u/" .. id .. "/board.lua"] = BOARD
   return t
 end
 
@@ -119,7 +119,9 @@ end
 
 local function per_file_fetches()
   local n = 0
-  for _, u in ipairs(H.fetched) do if u:find("^https://x/") then n = n + 1 end end
+  for _, u in ipairs(H.fetched) do
+    if u:find("^https://raw.githubusercontent.com/t2ym5u/") and not u:find("/dist/[^/]+%.zip$") then n = n + 1 end
+  end
   return n
 end
 
@@ -159,7 +161,7 @@ describe("installation depuis le zip du plugin", function()
     local ok, err = pm:installPlugin(entry("sudoku", zip, { sha256 = fake_sha("autre chose") }), { plugins = {} })
     assert.is_true(ok, err)
     assert.are.equal(BOARD, read(PLUGINS .. "/sudoku.koplugin/board.lua"))
-    assert.are.equal(1, fetched("https://x/sudoku/board.lua"))
+    assert.are.equal(1, fetched("https://raw.githubusercontent.com/t2ym5u/sudoku/board.lua"))
   end)
 
   it("taille différente : repli fichier par fichier", function()
@@ -168,7 +170,7 @@ describe("installation depuis le zip du plugin", function()
     local pm = load_pm(per_file_server("sudoku", { [BASE .. "dist/sudoku.zip"] = zip }))
     local ok = pm:installPlugin(entry("sudoku", zip, { size = #zip + 1 }), { plugins = {} })
     assert.is_true(ok)
-    assert.are.equal(1, fetched("https://x/sudoku/board.lua"))
+    assert.are.equal(1, fetched("https://raw.githubusercontent.com/t2ym5u/sudoku/board.lua"))
   end)
 
   it("zip absent du serveur : repli fichier par fichier", function()
@@ -187,7 +189,7 @@ describe("installation depuis le zip du plugin", function()
     local ok, err = pm:installPlugin(entry("sudoku", junk), { plugins = {} })
     assert.is_true(ok, err)
     assert.are.equal(BOARD, read(PLUGINS .. "/sudoku.koplugin/board.lua"))
-    assert.are.equal(1, fetched("https://x/sudoku/board.lua"))
+    assert.are.equal(1, fetched("https://raw.githubusercontent.com/t2ym5u/sudoku/board.lua"))
   end)
 
   it("zip incomplet (fichier listé manquant) : repli fichier par fichier", function()
@@ -196,7 +198,7 @@ describe("installation depuis le zip du plugin", function()
     local pm = load_pm(per_file_server("sudoku", { [BASE .. "dist/sudoku.zip"] = zip }))
     local ok = pm:installPlugin(entry("sudoku", zip), { plugins = {} })
     assert.is_true(ok)
-    assert.are.equal(1, fetched("https://x/sudoku/board.lua"))
+    assert.are.equal(1, fetched("https://raw.githubusercontent.com/t2ym5u/sudoku/board.lua"))
   end)
 
   it("un .lua du zip qui ne compile pas : repli fichier par fichier", function()
@@ -222,7 +224,7 @@ describe("installation depuis le zip du plugin", function()
     assert.is_false(exists(PLUGINS .. "/evil2.lua"))
     assert.is_false(exists(PLUGINS .. "/.pluginmanager-staging/evil.lua"))
     -- refused, then installed file by file
-    assert.are.equal(1, fetched("https://x/sudoku/board.lua"))
+    assert.are.equal(1, fetched("https://raw.githubusercontent.com/t2ym5u/sudoku/board.lua"))
     assert.are.equal(BOARD, read(PLUGINS .. "/sudoku.koplugin/board.lua"))
   end)
 
@@ -253,7 +255,7 @@ describe("bibliothèque partagée depuis un zip", function()
     e.common_lib = "common"
     return {
       common = { version = "1.9.1", dir = "game-common", files = { "hint.lua" },
-                 raw_base_url = "https://x/gc/" },
+                 raw_base_url = "https://raw.githubusercontent.com/t2ym5u/gc/" },
       plugins = { e },
     }
   end
@@ -267,14 +269,14 @@ describe("bibliothèque partagée depuis un zip", function()
     local m = lib_manifest(zip)
     local pm = load_pm(per_file_server("sudoku", {
       [BASE .. "dist/sudoku.zip"] = zip,
-      ["https://x/gc/hint.lua"] = "-- per-file\n",
+      ["https://raw.githubusercontent.com/t2ym5u/gc/hint.lua"] = "-- per-file\n",
     }))
     pm:_runBulkInstall(m, m.plugins, { force_common = true })
     H.drain()
     assert.are.equal(LIB_HINT, read(PLUGINS .. "/game-common/hint.lua"))
     assert.are.equal("1.9.1", read(PLUGINS .. "/game-common/.version"))
     assert.are.equal(LIB_HINT, read(PLUGINS .. "/sudoku.koplugin/common/hint.lua"))
-    assert.are.equal(0, fetched("https://x/gc/hint.lua"))
+    assert.are.equal(0, fetched("https://raw.githubusercontent.com/t2ym5u/gc/hint.lua"))
     assert.are.equal(0, per_file_fetches())
   end)
 
@@ -286,12 +288,12 @@ describe("bibliothèque partagée depuis un zip", function()
     m.plugins[1].zip.sha256 = fake_sha("faux")
     local pm = load_pm(per_file_server("sudoku", {
       [BASE .. "dist/sudoku.zip"] = zip,
-      ["https://x/gc/hint.lua"] = LIB_HINT,
+      ["https://raw.githubusercontent.com/t2ym5u/gc/hint.lua"] = LIB_HINT,
     }))
     pm:_runBulkInstall(m, m.plugins, { force_common = true })
     H.drain()
     assert.are.equal(LIB_HINT, read(PLUGINS .. "/game-common/hint.lua"))
-    assert.are.equal(1, fetched("https://x/gc/hint.lua"))
+    assert.are.equal(1, fetched("https://raw.githubusercontent.com/t2ym5u/gc/hint.lua"))
   end)
 end)
 
@@ -301,7 +303,7 @@ describe("Arrêter pendant une mise à jour groupée", function()
     local server = {}
     for _i, id in ipairs({ "alpha", "beta", "gamma" }) do per_file_server(id, server) end
     -- The tap lands while beta is downloading.
-    server["https://x/beta/board.lua"] = function() press_stop(); return BOARD end
+    server["https://raw.githubusercontent.com/t2ym5u/beta/board.lua"] = function() press_stop(); return BOARD end
     local pm = load_pm(server)
     local list = { entry("alpha"), entry("beta"), entry("gamma") }
     pm:_runBulkInstall({ plugins = list }, list, {})
@@ -309,7 +311,7 @@ describe("Arrêter pendant une mise à jour groupée", function()
     assert.are.equal(BOARD, read(PLUGINS .. "/alpha.koplugin/board.lua"))
     assert.are.equal(BOARD, read(PLUGINS .. "/beta.koplugin/board.lua"))
     assert.is_false(exists(PLUGINS .. "/gamma.koplugin/_meta.lua"))
-    assert.are.equal(0, fetched("https://x/gamma/_meta.lua"))
+    assert.are.equal(0, fetched("https://raw.githubusercontent.com/t2ym5u/gamma/_meta.lua"))
     local seen = table.concat(H.texts(), "\n")
     assert.is_truthy(seen:find("Arrêté après 2/3.", 1, true), seen)
     assert.is_truthy(seen:find("Redémarrez KOReader", 1, true))
@@ -318,14 +320,14 @@ describe("Arrêter pendant une mise à jour groupée", function()
   it("Tout installer : Arrêter n'enchaîne pas sur les patchs", function()
     setup_device()
     local server = per_file_server("alpha")
-    server["https://x/alpha/board.lua"] = function() press_stop(); return BOARD end
+    server["https://raw.githubusercontent.com/t2ym5u/alpha/board.lua"] = function() press_stop(); return BOARD end
     local pm = load_pm(server)
     local list = { entry("alpha") }
-    local patch_plan = { install = { { name = "2-one.lua", download_url = "https://x/p/2-one.lua" } }, disabled = {} }
+    local patch_plan = { install = { { name = "2-one.lua", download_url = "https://raw.githubusercontent.com/t2ym5u/p/2-one.lua" } }, disabled = {} }
     pm:_runInstallEverything({ plugins = list }, { installed = {}, to_process = list, skipped = {} },
       patch_plan, { { full_name = "o/r", items = patch_plan.install } })
     H.drain()
-    assert.are.equal(0, fetched("https://x/p/2-one.lua"))
+    assert.are.equal(0, fetched("https://raw.githubusercontent.com/t2ym5u/p/2-one.lua"))
     local seen = table.concat(H.texts(), "\n")
     assert.is_truthy(seen:find("1 plugin(s) mis à jour/installé(s).", 1, true), seen)
     assert.is_truthy(seen:find("Patchs : arrêt après 0/1.", 1, true), seen)
@@ -345,7 +347,7 @@ describe("garder la liseuse éveillée", function()
   it("pendant la mise à jour, puis rendu à la fin", function()
     setup_device()
     local server, probe = per_file_server("alpha"), {}
-    during("https://x/alpha/board.lua", server, probe)
+    during("https://raw.githubusercontent.com/t2ym5u/alpha/board.lua", server, probe)
     local pm = load_pm(server)
     local list = { entry("alpha") }
     pm:_runBulkInstall({ plugins = list }, list, {})
@@ -362,7 +364,7 @@ describe("garder la liseuse éveillée", function()
     setup_device()
     local server = per_file_server("alpha")
     per_file_server("beta", server)
-    server["https://x/alpha/board.lua"] = function() press_stop(); return BOARD end
+    server["https://raw.githubusercontent.com/t2ym5u/alpha/board.lua"] = function() press_stop(); return BOARD end
     local pm = load_pm(server)
     local list = { entry("alpha"), entry("beta") }
     pm:_runBulkInstall({ plugins = list }, list, {})
@@ -373,10 +375,10 @@ describe("garder la liseuse éveillée", function()
 
   it("rendu après une erreur de bibliothèque partagée", function()
     setup_device()
-    local pm = load_pm(per_file_server("alpha"))  -- no https://x/gc/ files: 404
+    local pm = load_pm(per_file_server("alpha"))  -- no https://raw.githubusercontent.com/t2ym5u/gc/ files: 404
     local e = entry("alpha"); e.common_lib = "common"
     local m = { common = { version = "1.0.0", dir = "game-common", files = { "hint.lua" },
-                           raw_base_url = "https://x/gc/" }, plugins = { e } }
+                           raw_base_url = "https://raw.githubusercontent.com/t2ym5u/gc/" }, plugins = { e } }
     pm:_runBulkInstall(m, m.plugins, {})
     H.drain()
     assert.is_truthy(table.concat(H.texts(), "\n"):find("bibliothèque partagée", 1, true))
@@ -420,5 +422,60 @@ describe("garder la liseuse éveillée", function()
     H.drain()
     assert.are.equal(1, seen_between)
     assert.are.equal(0, H.standby_prevented)
+  end)
+end)
+
+-- A Discover install over a plugin already in that folder, confirmed by the
+-- user, that then fails to extract: the old plugin used to be deleted along
+-- with the half-written one (audit 2026-12-08).
+describe("Discover install over an existing plugin", function()
+  local URL = "https://api.github.com/repos/someone/mygame.koplugin/zipball"
+  local OLD = 'return { fullname = "My game", version = "1.0.0" }\n'
+  local NEW = 'return { fullname = "My game", version = "2.0.0" }\n'
+
+  local function zipball()
+    return make_zip({
+      { "someone-mygame.koplugin-abc123/_meta.lua", NEW },
+      { "someone-mygame.koplugin-abc123/main.lua", "return {}\n" },
+    })
+  end
+
+  local function run(fail_extract)
+    setup_device()
+    write(PLUGINS .. "/mygame.koplugin/_meta.lua", OLD)
+    write(PLUGINS .. "/mygame.koplugin/old_only.lua", "-- stale\n")
+    local pm = load_pm({ [URL] = zipball() })
+    local Reader = require("ffi/archiver").Reader
+    local real = Reader.extractToPath
+    if fail_extract then
+      Reader.extractToPath = function(self, name, dest)
+        if name:match("main%.lua$") then return false end
+        return real(self, name, dest)
+      end
+    end
+    local result
+    pm:installFromGithubRepo({ owner = "someone", name = "mygame.koplugin", full_name = "someone/mygame.koplugin" },
+      function(ok) result = ok end)
+    for _i = 1, 5 do
+      H.drain()
+      for _j, w in ipairs(H.widgets) do
+        if w.ok_callback and not w.pressed then w.pressed = true; w.ok_callback() end
+      end
+    end
+    Reader.extractToPath = real
+    return result
+  end
+
+  it("puts the old plugin back when the new one fails to extract", function()
+    assert.is_false(run(true))
+    assert.are.equal(OLD, read(PLUGINS .. "/mygame.koplugin/_meta.lua"))
+    assert.is_truthy(exists(PLUGINS .. "/mygame.koplugin/old_only.lua"))
+  end)
+
+  it("replaces it cleanly and keeps it as the previous version when all goes well", function()
+    assert.is_true(run(false))
+    assert.are.equal(NEW, read(PLUGINS .. "/mygame.koplugin/_meta.lua"))
+    assert.is_falsy(exists(PLUGINS .. "/mygame.koplugin/old_only.lua"))
+    assert.are.equal(OLD, read(PLUGINS .. "/.pluginmanager-backup/mygame.koplugin/_meta.lua"))
   end)
 end)

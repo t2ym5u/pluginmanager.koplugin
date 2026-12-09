@@ -29,6 +29,14 @@ function lfs.dir(path)
   return function() i = i + 1; return entries[i] end
 end
 function lfs.mkdir(path) os.execute(("mkdir -p %s"):format(q(path))); return true end
+function lfs.rmdir(path) return os.execute(("rmdir %s 2>/dev/null"):format(q(path))) end
+-- Like the real one: a symlink is reported as "link", not as its target.
+function lfs.symlinkattributes(path, what)
+  if sh(("[ -L %s ] && echo l"):format(q(path))):find("l", 1, true) then
+    return what == "mode" and "link" or { mode = "link" }
+  end
+  return lfs.attributes(path, what)
+end
 package.preload["lfs"] = function() return lfs end
 
 -- KOReader widgets --------------------------------------------------------
@@ -146,6 +154,10 @@ package.preload["ltn12"]  = function()
       end
     end,
   } }
+end
+-- LuaSec checks host names itself here (tls.lua then adds no hook of its own).
+package.preload["ssl"] = function()
+  return { checkhostname = function() return true end }
 end
 package.preload["ssl.https"] = function()
   return { request = function(req)

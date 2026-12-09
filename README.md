@@ -24,6 +24,7 @@ A plugin manager for [KOReader](https://github.com/koreader/koreader) that lets 
 - **Categories** — the plugin list is split into sections (logic puzzles, sudoku, word games, board games…), with a category filter
 - **Restore previous version** — an update keeps the version it replaced, one tap brings it back
 - **Integrity check** — every download is checked against the plugin list's SHA-256, and every `.lua` must compile, before anything is installed
+- **Checked connections** — downloads only come from GitHub, over HTTPS, with the server's certificate checked against KOReader's own CA list: another network cannot answer in GitHub's place
 - **One download per plugin** — each plugin is installed from the ready zip the repository publishes for it, instead of file by file (much faster on a slow reader)
 - **Progress and Stop** — a bulk run shows one progress window (*12/110 · Boggle*) with a **Stop** button, and keeps the reader awake until it is done
 - **Minimum KOReader version** — a plugin that needs a newer KOReader is flagged, asks before installing, and is skipped by bulk updates
@@ -96,6 +97,16 @@ listed in `manifest.json`, or an entry inside a downloaded archive, names where
 it wants to land, and one naming a place outside the plugin's own directory is
 refused rather than written. The same check covers deletion, so a plugin entry
 can neither escape the plugins folder nor remove anything beside it.
+
+### Checked connections
+
+Every download goes through `tls.lua`:
+
+- **Allowed addresses only**: `https://` on `raw.githubusercontent.com`, `github.com`, `codeload.github.com`, `api.github.com` or `objects.githubusercontent.com`. Anything else (plain `http`, another host, a `user@host` or `host:port` form) is refused before any request is sent.
+- **Certificates checked** against the CA list KOReader ships (`data/ca-bundle.crt`, since mid-2026), or the system's. Up to 1.7.7 certificates were not checked at all, so anyone on the same Wi-Fi could have served a forged plugin list with matching files and hashes.
+- **Host name checked**: KOReader's LuaSec does it itself from its October 2026 builds on; on older ones (v2026.07.2 among them) Plugin Manager checks that the certificate names the host of each connection, redirects included.
+- A refused connection says why: a server that is not the expected one, or a certificate that could not be checked (most often a wrong date on the reader).
+- On a KOReader with no CA list at all, downloads still work, unchecked, as before.
 
 ### Installing safely: staging, compile check, SHA-256
 
@@ -257,7 +268,7 @@ Use a **classic** token (Settings → Developer settings → Personal access tok
 ## Requirements
 
 - KOReader with network access (Wi-Fi or mobile data)
-- `ssl.https` and `ltn12` (bundled with KOReader on all supported devices)
+- `ssl.https` and `ltn12` (bundled with KOReader on all supported devices); KOReader's CA list (`data/ca-bundle.crt`, shipped since mid-2026) for checked connections
 - `rapidjson` for JSON parsing (bundled with KOReader)
 - `ffi/archiver` for extracting plugin zips and Discover's zip downloads (bundled with KOReader)
 

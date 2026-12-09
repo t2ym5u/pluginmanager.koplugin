@@ -79,11 +79,65 @@ function PluginManager:ensureSettings()
     end
 end
 
+-- The manifest (~280 KB of JSON) lives in a file of its own, read only when
+-- the Plugin Manager is used. Up to 1.7.7 it sat in the settings file, which
+-- KOReader then read whole at every start (the fleet's one plugin over the
+-- 300 KB startup budget, audit 2026-12-08). It only counts while the settings
+-- say when it was fetched (`last_check`): "Delete plugin settings" forgets it.
+local function manifest_cache_path()
+    return DataStorage:getDataDir() .. "/cache/pluginmanager/manifest.json"
+end
+
+local function read_whole(path)
+    local f = io.open(path, "rb")
+    if not f then return nil end
+    local body = f:read("*a")
+    f:close()
+    return body ~= "" and body or nil
+end
+
+-- Written next to its final name, then renamed: a reader switched off
+-- mid-write keeps the previous manifest.
+local function write_manifest_cache(json_str)
+    local path = manifest_cache_path()
+    local ok, lfs = pcall(require, "libs/libkoreader-lfs")
+    if not ok then ok, lfs = pcall(require, "lfs") end
+    if ok and lfs then
+        local dir = path:match("^(.*)/[^/]+$")
+        lfs.mkdir(dir:match("^(.*)/[^/]+$"))
+        lfs.mkdir(dir)
+    end
+    local tmp = path .. ".tmp"
+    local f = io.open(tmp, "wb")
+    if not f then return false end
+    local written = f:write(json_str)
+    f:close()
+    if not written or not os.rename(tmp, path) then
+        os.remove(tmp)
+        return false
+    end
+    return true
+end
+
+-- Moves a manifest cached by 1.7.7 or older out of the settings file.
+function PluginManager:migrateManifestCache()
+    local old = self.settings:readSetting("manifest_json")
+    if not old then return end
+    if write_manifest_cache(old) then
+        self.settings:delSetting("manifest_json")
+        self.settings:flush()
+    end
+end
+
 function PluginManager:saveManifestCache(manifest)
     self:ensureSettings()
     local ok, json = pcall(require, "rapidjson")
     local json_str = ok and json.encode(manifest) or "{}"
-    self.settings:saveSetting("manifest_json", json_str)
+    if write_manifest_cache(json_str) then
+        self.settings:delSetting("manifest_json")
+    else
+        self.settings:saveSetting("manifest_json", json_str)  -- cache dir not writable
+    end
     _shared_manifest_json, _shared_manifest = json_str, manifest
     self.settings:saveSetting("last_check",    os.time())
     self.settings:flush()
@@ -100,8 +154,10 @@ end
 
 function PluginManager:loadCachedManifest()
     self:ensureSettings()
-    local json_str   = self.settings:readSetting("manifest_json")
     local last_check = self.settings:readSetting("last_check")
+    if not last_check then return end
+    local json_str = self.settings:readSetting("manifest_json")
+        or read_whole(manifest_cache_path())
     if not json_str then return end
     local manifest
     if json_str == _shared_manifest_json then
@@ -299,9 +355,8 @@ function PluginManager:init()
     self.ui.menu:registerToMainMenu(self)
     -- Only the date of the last check is needed here; the cached manifest
     -- itself is decoded on first use (getManifest).
-    if self.settings:readSetting("manifest_json") then
-        self._last_check = self.settings:readSetting("last_check") or 0
-    end
+    self:migrateManifestCache()
+    self._last_check = self.settings:readSetting("last_check")
 
     -- Automatic background check: only if a previous fetch exists and the
     -- cached data is stale, and only when already connected (no user prompt).

@@ -30,9 +30,9 @@ local function manifest(with_patch_repos)
  .. (with_patch_repos and [[ "patch_repos":["t2ym5u/koreader-user-patches"],]] or "") .. [[
  "plugins":[
   {"id":"nonogram","dir":"nonogram.koplugin","fullname":"Nonogram","version":"1.3.0",
-   "files":["_meta.lua","board.lua"],"raw_base_url":"https://x/nonogram/"},
+   "files":["_meta.lua","board.lua"],"raw_base_url":"https://raw.githubusercontent.com/t2ym5u/nonogram/"},
   {"id":"chess","dir":"chess.koplugin","fullname":"Chess","version":"1.0.0",
-   "files":["_meta.lua"],"raw_base_url":"https://x/chess/"}
+   "files":["_meta.lua"],"raw_base_url":"https://raw.githubusercontent.com/t2ym5u/chess/"}
  ]}]]
 end
 
@@ -41,15 +41,15 @@ local CONTENTS = [=[[
   "download_url":"https://raw.githubusercontent.com/t2ym5u/koreader-user-patches/main/2-one.lua"},
  {"type":"file","name":"2-two.lua","path":"2-two.lua","sha":"s2",
   "download_url":"https://raw.githubusercontent.com/t2ym5u/koreader-user-patches/main/2-two.lua"},
- {"type":"file","name":"README.md","path":"README.md","sha":"s3","download_url":"https://x/readme"}
+ {"type":"file","name":"README.md","path":"README.md","sha":"s3","download_url":"https://raw.githubusercontent.com/t2ym5u/readme"}
 ]]=]
 
 local function server(with_patch_repos)
   return {
     [MANIFEST_URL]                = manifest(with_patch_repos),
-    ["https://x/nonogram/_meta.lua"] = 'return { fullname = "Nonogram", version = "1.3.0" }\n',
-    ["https://x/nonogram/board.lua"] = "-- nonogram board NEUF\n",
-    ["https://x/chess/_meta.lua"]    = 'return { fullname = "Chess", version = "1.0.0" }\n',
+    ["https://raw.githubusercontent.com/t2ym5u/nonogram/_meta.lua"] = 'return { fullname = "Nonogram", version = "1.3.0" }\n',
+    ["https://raw.githubusercontent.com/t2ym5u/nonogram/board.lua"] = "-- nonogram board NEUF\n",
+    ["https://raw.githubusercontent.com/t2ym5u/chess/_meta.lua"]    = 'return { fullname = "Chess", version = "1.0.0" }\n',
     [CONTENTS_URL]                = CONTENTS,
     ["https://raw.githubusercontent.com/t2ym5u/koreader-user-patches/main/2-one.lua"] = "-- patch one\n",
     ["https://raw.githubusercontent.com/t2ym5u/koreader-user-patches/main/2-two.lua"] = "-- patch two\n",

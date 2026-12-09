@@ -2,6 +2,37 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.8.0] - 2026-12-09
+
+### Security
+- Downloads check the server's certificate. Up to 1.7.7 every request
+  skipped that check, so anyone on the same Wi-Fi could answer in GitHub's
+  place with a forged plugin list and matching files, which KOReader would
+  then run. Certificates are checked against KOReader's own CA list, and the
+  host name too (by KOReader's LuaSec from its October 2026 builds, by
+  Plugin Manager itself on older ones such as v2026.07.2).
+- Downloads only come from GitHub's own addresses, over HTTPS.
+- A patch whose file name would leave the patches folder is refused.
+- A plugin's `renamed_from` in the list can no longer delete a plugin the
+  list still offers, nor Plugin Manager.
+
+### Fixed
+- Removing a plugin no longer follows a symbolic link inside it (a
+  developer's `common` linked to the shared library's source was emptied).
+- A Discover install over a plugin already in that folder that then failed
+  deleted the old plugin too; it is now put back, or kept as the previous
+  version when the install succeeds (and no file of the old version is left
+  behind in the new one).
+- An error while refreshing the plugin list or the home screen is logged
+  instead of being silently ignored.
+
+### Changed
+- KOReader starts faster with Plugin Manager installed: the cached plugin
+  list (~280 KB) moved out of the settings file, which KOReader read whole
+  at every start, into `cache/pluginmanager/manifest.json`, read only when
+  Plugin Manager is used (318 KB of memory at startup down to about 40 KB).
+  The cache is moved the first time; nothing to do.
+
 ## [1.7.7] - 2026-11-26
 
 ### Changed

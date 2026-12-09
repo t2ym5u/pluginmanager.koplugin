@@ -41,7 +41,7 @@ local function sudoku_entry(extra)
   local e = {
     id = "sudoku", dir = "sudoku.koplugin", fullname = "Sudoku", version = "2.5.0",
     files = { "_meta.lua", "board.lua" },
-    raw_base_url = "https://x/sudoku/",
+    raw_base_url = "https://raw.githubusercontent.com/t2ym5u/sudoku/",
     sha256 = { ["_meta.lua"] = fake_sha(META_NEW), ["board.lua"] = fake_sha(BOARD) },
   }
   for k, v in pairs(extra or {}) do e[k] = v end
@@ -62,8 +62,8 @@ local function load_pm(server)
   end
   H.messages, H.queue, H.fetched = {}, {}, {}
   H.server = server or {
-    ["https://x/sudoku/_meta.lua"] = META_NEW,
-    ["https://x/sudoku/board.lua"] = BOARD,
+    ["https://raw.githubusercontent.com/t2ym5u/sudoku/_meta.lua"] = META_NEW,
+    ["https://raw.githubusercontent.com/t2ym5u/sudoku/board.lua"] = BOARD,
   }
   local PM = assert(loadfile(PLUGINS .. "/pluginmanager.koplugin/main.lua"))()
   return PM:new{}
@@ -108,8 +108,8 @@ describe("installation par étapes", function()
   it("un .lua tronqué ne laisse aucune installation à moitié faite", function()
     setup_device()
     local pm = load_pm{
-      ["https://x/sudoku/_meta.lua"] = META_NEW,
-      ["https://x/sudoku/board.lua"] = "local Board = {\n",   -- truncated, twice
+      ["https://raw.githubusercontent.com/t2ym5u/sudoku/_meta.lua"] = META_NEW,
+      ["https://raw.githubusercontent.com/t2ym5u/sudoku/board.lua"] = "local Board = {\n",   -- truncated, twice
     }
     local ok, err = pm:installPlugin(sudoku_entry{ sha256 = nil }, MANIFEST)
     assert.is_false(ok)
@@ -118,15 +118,15 @@ describe("installation par étapes", function()
     assert.are.equal(META_OLD, read(PLUGINS .. "/sudoku.koplugin/_meta.lua"))
     assert.are.equal("-- old board\n", read(PLUGINS .. "/sudoku.koplugin/board.lua"))
     assert.is_falsy(exists(PLUGINS .. "/.pluginmanager-staging/sudoku.koplugin"))
-    assert.are.equal(2, count_fetches("https://x/sudoku/board.lua"))
+    assert.are.equal(2, count_fetches("https://raw.githubusercontent.com/t2ym5u/sudoku/board.lua"))
   end)
 
   it("re-télécharge une fois un fichier tronqué, et garde le bon", function()
     setup_device()
     local n = 0
     local pm = load_pm{
-      ["https://x/sudoku/_meta.lua"] = META_NEW,
-      ["https://x/sudoku/board.lua"] = function()
+      ["https://raw.githubusercontent.com/t2ym5u/sudoku/_meta.lua"] = META_NEW,
+      ["https://raw.githubusercontent.com/t2ym5u/sudoku/board.lua"] = function()
         n = n + 1
         return n == 1 and "local Board = {\n" or BOARD
       end,
@@ -141,20 +141,20 @@ describe("installation par étapes", function()
     local pushed_meta  = 'return { fullname = "Sudoku", version = "2.5.1" }\n'
     local pushed_board = "local Board = { v = 2 }\nreturn Board\n"
     local pm = load_pm{
-      ["https://x/sudoku/_meta.lua"] = pushed_meta,
-      ["https://x/sudoku/board.lua"] = pushed_board,
+      ["https://raw.githubusercontent.com/t2ym5u/sudoku/_meta.lua"] = pushed_meta,
+      ["https://raw.githubusercontent.com/t2ym5u/sudoku/board.lua"] = pushed_board,
     }
     assert.is_true((pm:installPlugin(sudoku_entry(), MANIFEST)))
     assert.are.equal(pushed_board, read(PLUGINS .. "/sudoku.koplugin/board.lua"))
-    assert.are.equal(2, count_fetches("https://x/sudoku/board.lua"))
+    assert.are.equal(2, count_fetches("https://raw.githubusercontent.com/t2ym5u/sudoku/board.lua"))
   end)
 
   it("accepte une dérive poussée sans changement de version", function()
     setup_device()
     local pushed_board = "local Board = { fix = true }\nreturn Board\n"
     local pm = load_pm{
-      ["https://x/sudoku/_meta.lua"] = META_NEW,
-      ["https://x/sudoku/board.lua"] = pushed_board,
+      ["https://raw.githubusercontent.com/t2ym5u/sudoku/_meta.lua"] = META_NEW,
+      ["https://raw.githubusercontent.com/t2ym5u/sudoku/board.lua"] = pushed_board,
     }
     assert.is_true((pm:installPlugin(sudoku_entry(), MANIFEST)))
     assert.are.equal(pushed_board, read(PLUGINS .. "/sudoku.koplugin/board.lua"))
@@ -165,8 +165,8 @@ describe("installation par étapes", function()
     -- What a wrong branch in raw_base_url serves: a frozen old copy, with 200.
     local stale_meta = 'return { fullname = "Sudoku", version = "2.3.0" }\n'
     local pm = load_pm{
-      ["https://x/sudoku/_meta.lua"] = stale_meta,
-      ["https://x/sudoku/board.lua"] = "local B = {}\nreturn B\n",
+      ["https://raw.githubusercontent.com/t2ym5u/sudoku/_meta.lua"] = stale_meta,
+      ["https://raw.githubusercontent.com/t2ym5u/sudoku/board.lua"] = "local B = {}\nreturn B\n",
     }
     local ok, err = pm:installPlugin(sudoku_entry(), MANIFEST)
     assert.is_false(ok)
@@ -180,9 +180,9 @@ describe("installation par étapes", function()
     setup_device()
     write(PLUGINS .. "/game-common/hint.lua", GOOD_LIB)
     write(PLUGINS .. "/game-common/.version", "1.0.0")
-    local pm = load_pm{ ["https://x/gc/hint.lua"] = "local M = {\n" }
+    local pm = load_pm{ ["https://raw.githubusercontent.com/t2ym5u/gc/hint.lua"] = "local M = {\n" }
     local manifest = { common = { version = "1.1.0", dir = "game-common", files = { "hint.lua" },
-                                  raw_base_url = "https://x/gc/" } }
+                                  raw_base_url = "https://raw.githubusercontent.com/t2ym5u/gc/" } }
     local ok = pm:ensureCommon(manifest, "common")
     assert.is_false(ok)
     assert.are.equal(GOOD_LIB, read(PLUGINS .. "/game-common/hint.lua"))
@@ -250,19 +250,19 @@ describe("KOReader minimum et import", function()
    "schema_version":1,
    "plugins":[
     {"id":"sudoku","dir":"sudoku.koplugin","fullname":"Sudoku","version":"2.5.0",
-     "files":["_meta.lua","board.lua"],"raw_base_url":"https://x/sudoku/"},
+     "files":["_meta.lua","board.lua"],"raw_base_url":"https://raw.githubusercontent.com/t2ym5u/sudoku/"},
     {"id":"wordle","dir":"wordle.koplugin","fullname":"Wordle","version":"1.3.0",
-     "files":["_meta.lua"],"raw_base_url":"https://x/wordle/","min_koreader":"2099.01"},
+     "files":["_meta.lua"],"raw_base_url":"https://raw.githubusercontent.com/t2ym5u/wordle/","min_koreader":"2099.01"},
     {"id":"chess","dir":"chess.koplugin","fullname":"Chess","version":"1.2.0",
-     "files":["_meta.lua"],"raw_base_url":"https://x/chess/"}
+     "files":["_meta.lua"],"raw_base_url":"https://raw.githubusercontent.com/t2ym5u/chess/"}
    ]}]]
   local function server()
     return {
       ["https://raw.githubusercontent.com/t2ym5u/koreader-plugins/master/manifest.json"] = MANIFEST_JSON,
-      ["https://x/sudoku/_meta.lua"] = META_NEW,
-      ["https://x/sudoku/board.lua"] = BOARD,
-      ["https://x/wordle/_meta.lua"] = 'return { fullname = "Wordle", version = "1.3.0" }\n',
-      ["https://x/chess/_meta.lua"]  = 'return { fullname = "Chess", version = "1.2.0" }\n',
+      ["https://raw.githubusercontent.com/t2ym5u/sudoku/_meta.lua"] = META_NEW,
+      ["https://raw.githubusercontent.com/t2ym5u/sudoku/board.lua"] = BOARD,
+      ["https://raw.githubusercontent.com/t2ym5u/wordle/_meta.lua"] = 'return { fullname = "Wordle", version = "1.3.0" }\n',
+      ["https://raw.githubusercontent.com/t2ym5u/chess/_meta.lua"]  = 'return { fullname = "Chess", version = "1.2.0" }\n',
     }
   end
 

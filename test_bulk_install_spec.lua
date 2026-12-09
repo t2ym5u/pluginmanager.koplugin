@@ -29,30 +29,30 @@ local function read(p) local f = io.open(p, "r"); if not f then return nil end
 local MANIFEST = [[{
  "schema_version":1, "updated":"2026-10-07", "repo":"t2ym5u/koreader-plugins",
  "common":{"version":"1.5.0","dir":"game-common","files":["hint.lua","i18n.lua"],
-           "raw_base_url":"https://x/gc/"},
+           "raw_base_url":"https://raw.githubusercontent.com/t2ym5u/gc/"},
  "sudoku_common":{"version":"1.4.0","dir":"sudoku-common","files":["base_screen.lua","logic_solver.lua"],
-           "raw_base_url":"https://x/sc/"},
+           "raw_base_url":"https://raw.githubusercontent.com/t2ym5u/sc/"},
  "plugins":[
   {"id":"sudoku","dir":"sudoku.koplugin","fullname":"Sudoku","version":"2.4.1",
    "files":["_meta.lua","board.lua","screen.lua"],"common_lib":"sudoku_common",
-   "raw_base_url":"https://x/sudoku/"},
+   "raw_base_url":"https://raw.githubusercontent.com/t2ym5u/sudoku/"},
   {"id":"nonogram","dir":"nonogram.koplugin","fullname":"Nonogram","version":"1.2.1",
    "files":["_meta.lua","board.lua"],"common_lib":"common",
-   "raw_base_url":"https://x/nonogram/"}
+   "raw_base_url":"https://raw.githubusercontent.com/t2ym5u/nonogram/"}
  ]}]]
 
 local function server()
   local s = {
     ["https://raw.githubusercontent.com/t2ym5u/koreader-plugins/master/manifest.json"] = MANIFEST,
-    ["https://x/gc/hint.lua"]            = "-- hint.lua NEUF\n",
-    ["https://x/gc/i18n.lua"]            = "-- i18n.lua NEUF\n",
-    ["https://x/sc/base_screen.lua"]     = "-- base_screen.lua NEUF\n",
-    ["https://x/sc/logic_solver.lua"]    = "-- logic_solver.lua NEUF\n",
-    ["https://x/sudoku/_meta.lua"]       = 'return { fullname = "Sudoku", version = "2.4.1" }\n',
-    ["https://x/sudoku/board.lua"]       = "-- sudoku board NEUF\n",
-    ["https://x/sudoku/screen.lua"]      = "-- sudoku screen NEUF\n",
-    ["https://x/nonogram/_meta.lua"]     = 'return { fullname = "Nonogram", version = "1.2.1" }\n',
-    ["https://x/nonogram/board.lua"]     = "-- nonogram board NEUF\n",
+    ["https://raw.githubusercontent.com/t2ym5u/gc/hint.lua"]            = "-- hint.lua NEUF\n",
+    ["https://raw.githubusercontent.com/t2ym5u/gc/i18n.lua"]            = "-- i18n.lua NEUF\n",
+    ["https://raw.githubusercontent.com/t2ym5u/sc/base_screen.lua"]     = "-- base_screen.lua NEUF\n",
+    ["https://raw.githubusercontent.com/t2ym5u/sc/logic_solver.lua"]    = "-- logic_solver.lua NEUF\n",
+    ["https://raw.githubusercontent.com/t2ym5u/sudoku/_meta.lua"]       = 'return { fullname = "Sudoku", version = "2.4.1" }\n',
+    ["https://raw.githubusercontent.com/t2ym5u/sudoku/board.lua"]       = "-- sudoku board NEUF\n",
+    ["https://raw.githubusercontent.com/t2ym5u/sudoku/screen.lua"]      = "-- sudoku screen NEUF\n",
+    ["https://raw.githubusercontent.com/t2ym5u/nonogram/_meta.lua"]     = 'return { fullname = "Nonogram", version = "1.2.1" }\n',
+    ["https://raw.githubusercontent.com/t2ym5u/nonogram/board.lua"]     = "-- nonogram board NEUF\n",
   }
   return s
 end
@@ -112,7 +112,7 @@ describe("Tout réinstaller", function()
     PM:new{}:_doFullReinstall()
     H.drain()
     local hit = false
-    for _, u in ipairs(H.fetched) do if u == "https://x/sc/base_screen.lua" then hit = true end end
+    for _, u in ipairs(H.fetched) do if u == "https://raw.githubusercontent.com/t2ym5u/sc/base_screen.lua" then hit = true end end
     assert.is_true(hit)
   end)
 
@@ -139,8 +139,8 @@ describe("Tout réinstaller", function()
     PM:new{}:_doFullUpdate()
     H.drain()
     for _, u in ipairs(H.fetched) do
-      assert.is_not.equal("https://x/sc/base_screen.lua", u)
-      assert.is_not.equal("https://x/gc/hint.lua", u)
+      assert.is_not.equal("https://raw.githubusercontent.com/t2ym5u/sc/base_screen.lua", u)
+      assert.is_not.equal("https://raw.githubusercontent.com/t2ym5u/gc/hint.lua", u)
     end
   end)
 

@@ -31,6 +31,8 @@ local _               = lrequire("i18n")
 
 -- Pure decision logic (no KOReader dependency), specced in test_pmlogic_spec.lua.
 local PMLogic = lrequire("pmlogic")
+-- Allowed addresses and certificate checks for every download (tls.lua).
+local TLS = lrequire("tls")
 
 local MANIFEST_URL   = "https://raw.githubusercontent.com/t2ym5u/koreader-plugins/master/manifest.json"
 local _patches_dir   = DataStorage:getPatchesDir()  -- koreader/patches, see frontend/userpatch.lua
@@ -294,7 +296,7 @@ local function timed_request(https, req, total, make_sink)
     local su = get_socketutil()
     if su then su:set_timeout(TIMEOUT_CONNECT, total) end
     req.sink = make_sink(su)
-    local ok, result, status, headers = pcall(https.request, req)
+    local ok, result, status, headers = pcall(TLS.request, https, req)
     if su then su:reset_timeout() end
     if not ok then return nil, tostring(result) end
     return result, status, headers
@@ -313,8 +315,6 @@ local function fetch_url(url, total_timeout)
         local chunks = {}
         local result, status, headers = timed_request(https, {
             url      = url,
-            verify   = "none",
-            protocol = "tlsv1_2",
         }, total_timeout or TIMEOUT_FILE_TOTAL, function(su)
             return su and su.table_sink and su.table_sink(chunks) or ltn12.sink.table(chunks)
         end)
@@ -326,7 +326,8 @@ local function fetch_url(url, total_timeout)
             sleep(retry_after or delay)
             delay = delay * 2
         else
-            return nil, string.format(_("HTTP %s"), tostring(status or "?"))
+            return nil, (not result and TLS.describe(status, _))
+                or string.format(_("HTTP %s"), tostring(status or "?"))
         end
     end
     return nil, string.format(_("HTTP %s"), tostring(429))
@@ -353,15 +354,14 @@ local function fetch_to_file(url, path, extra_headers, total_timeout)
     local result, status = timed_request(https, {
         url      = url,
         headers  = headers,
-        verify   = "none",
-        protocol = "tlsv1_2",
     }, total_timeout or -1, function(su)
         return su and su.file_sink and su.file_sink(file) or ltn12.sink.file(file)
     end)
     if result and status == 200 then return true end
     pcall(file.close, file)  -- already closed by the sink in most cases
     os.remove(path)
-    return false, string.format(_("HTTP %s"), tostring(status or "?")), status
+    return false, (not result and TLS.describe(status, _))
+        or string.format(_("HTTP %s"), tostring(status or "?")), status
 end
 
 -- ---------------------------------------------------------------------------
@@ -410,14 +410,16 @@ local function github_api_get(path, query)
     if query and query ~= "" then url = url .. "?" .. query end
 
     local chunks = {}
-    local result, status = https.request{
+    local okr, result, status = pcall(TLS.request, https, {
         url      = url,
         sink     = ltn12.sink.table(chunks),
         headers  = github_headers(),
-        verify   = "none",
-        protocol = "tlsv1_2",
-    }
+    })
+    if not okr then result, status = nil, tostring(result) end
     local body = table.concat(chunks)
+    if not result and TLS.describe(status, _) then
+        return nil, TLS.describe(status, _)
+    end
     if not result or status ~= 200 then
         if status == 403 or status == 429 then
             return nil, _("GitHub API rate limit reached. Try again later, or set a GitHub token in pluginmanager_configuration.lua.")
@@ -686,8 +688,14 @@ local function rm_rf(path)
     if not PathGuard.isWithin(_plugins_dir, path) then return end
     local lfs = get_lfs()
     if lfs then
-        local mode = lfs.attributes(path, "mode")
-        if mode == "directory" then
+        -- The link itself, not what it points to: a symlink (a developer's
+        -- common -> ../game-common) is removed, never walked into, or
+        -- Remove would delete the files it points to, outside the plugins
+        -- directory (audit 2026-12-08).
+        local mode = (lfs.symlinkattributes or lfs.attributes)(path, "mode")
+        if mode == "link" then
+            os.remove(path)
+        elseif mode == "directory" then
             for f in lfs.dir(path) do
                 if f ~= "." and f ~= ".." then rm_rf(path .. "/" .. f) end
             end
@@ -1784,6 +1792,29 @@ function PluginManager:installFromGithubRepo(repo, on_done)
         local dest_dir = _plugins_dir .. "/" .. layout.dirname
 
         local function proceed()
+            -- An existing plugin in that folder (the user confirmed the
+            -- overwrite) is moved to the backup folder first, as installPlugin
+            -- does: restored if the extraction fails -- it used to be deleted
+            -- along with the half-written one -- and kept as the previous
+            -- version otherwise.
+            local lfs = get_lfs()
+            local backup = backup_path(layout.dirname)
+            local moved = false
+            if lfs and lfs.attributes(dest_dir, "mode") == "directory" then
+                if backup then
+                    rm_rf(backup)
+                    mkdir_p(_plugins_dir .. "/" .. BACKUP_DIR)
+                    moved = os.rename(dest_dir, backup) and true or false
+                end
+                if not moved then
+                    reader:close()
+                    os.remove(zip_path)
+                    local merr = _("Could not set the installed version aside; nothing was changed.")
+                    UIManager:show(InfoMessage:new{ text = _("Installation failed:") .. "\n" .. merr, timeout = 5 })
+                    if on_done then on_done(false, merr) end
+                    return
+                end
+            end
             local eok, eerr = safe_call(function() return extract_archive(reader, layout.plugin_root, dest_dir) end)
             reader:close()
             os.remove(zip_path)
@@ -1791,8 +1822,9 @@ function PluginManager:installFromGithubRepo(repo, on_done)
             if not eok then
                 -- Don't leave a half-written plugin directory behind:
                 -- KOReader would try to load it at next startup and fail on
-                -- missing files.
+                -- missing files. The replaced version goes back in place.
                 rm_rf(dest_dir)
+                if moved then os.rename(backup, dest_dir) end
                 UIManager:show(InfoMessage:new{
                     text    = _("Installation failed:") .. "\n" .. (eerr or "?"),
                     timeout = 5,
@@ -2249,13 +2281,17 @@ end
 -- entry can declare `renamed_from = {"old_id", ...}` to mark this; once the
 -- new plugin is confirmed present on disk under a different dir, the old
 -- directory is deleted.
+-- Never one the catalogue still lists, nor Plugin Manager itself: a
+-- renamed_from naming either is a mistake, and it deletes without asking.
 function PluginManager:_cleanupRenamed(manifest)
     local installed = self:scanInstalled()
     local removed = {}
+    local listed = { pluginmanager = true }
+    for _, p in ipairs(manifest.plugins) do listed[p.id] = true end
     for _, p in ipairs(manifest.plugins) do
-        if p.renamed_from and installed[p.id] then
+        if type(p.renamed_from) == "table" and installed[p.id] then
             for _, old_id in ipairs(p.renamed_from) do
-                local old = installed[old_id]
+                local old = not listed[old_id] and installed[old_id]
                 if old and old.dir ~= installed[p.id].dir then
                     local old_path = PathGuard.pluginPath(_plugins_dir, old.dir)
                     if old_path then rm_rf(old_path) end
@@ -3484,12 +3520,12 @@ end
 
 -- Rebuilds the open plugin list in place (versions, updates, installed or
 -- not) after an install, update, removal, ignore or (de)activation, staying
--- in the open group and on the same page. Silent on any error, like
--- refreshHome.
+-- in the open group and on the same page. An error leaves the list as it
+-- was and is logged (crash.log), like refreshHome.
 function PluginManager:refreshPluginList()
     local menu = self._list_menu
     if not menu then return end
-    pcall(function()
+    safe_call(function()
         local items = self:_pluginListItems() or {}
         local rows, subtitle = self:_pluginListView(items)
         if menu.title_bar then menu.title_bar:setSubTitle(subtitle, true) end
@@ -3599,7 +3635,7 @@ function PluginManager:_openProgress(heading)
         local d = prog.dialog
         d.title = text()
         if type(d.reinit) ~= "function" then return end
-        pcall(function()
+        safe_call(function()
             local old = d.movable and d.movable.dimen
             if old and old.copy then old = old:copy() end
             d:reinit()
@@ -4022,8 +4058,11 @@ end
 -- uses to disable a single patch -- userpatch's own glob still matches the
 -- prefix, but its final "%.lua$" check then skips it, so KOReader stops
 -- loading it without the file having to be deleted.
+-- One plain file name in patches/: the name comes from a repository listing,
+-- so "1-../../x.lua" must not get through (audit 2026-12-08).
 local function is_patch_filename(name)
-    return name:match("^%d+%-.+%.lua$") ~= nil
+    return type(name) == "string" and PathGuard.isSafeName(name)
+        and name:match("^%d+%-.+%.lua$") ~= nil
 end
 
 -- Mirrors looks_like_koreader_plugin's noise filter above, but for patch
@@ -4181,6 +4220,9 @@ function PluginManager:scanInstalledPatches()
 end
 
 function PluginManager:installPatchFile(item)
+    if not is_patch_filename(item.name) then
+        return false, string.format(_("Download failed: %s \u{2014} %s"), tostring(item.name), _("not a patch file name"))
+    end
     mkdir_p(_patches_dir)
     local body, err = fetch_url(item.download_url)
     if not body then
@@ -4221,6 +4263,7 @@ function PluginManager:_doInstallPatch(item)
 end
 
 function PluginManager:setPatchDisabled(name, disabled)
+    if not is_patch_filename(name) then return end
     local plain, off = _patches_dir .. "/" .. name, _patches_dir .. "/" .. name .. ".disabled"
     local lfs = get_lfs()
     if not lfs then return end
@@ -4860,7 +4903,8 @@ function PluginManager:showInstalledPatchDialog(iref)
                 text        = string.format(_("Remove %s?"), iref.name),
                 ok_text     = _("Remove"),
                 ok_callback = function()
-                    os.remove(_patches_dir .. "/" .. iref.file)
+                    local file = iref.file and iref.file:gsub("%.disabled$", "")
+                    if is_patch_filename(file) then os.remove(_patches_dir .. "/" .. iref.file) end
                     self:forgetPatchInstall(iref.name)
                     UIManager:show(InfoMessage:new{
                         text    = string.format(_("%s removed."), iref.name),
@@ -5112,7 +5156,7 @@ function PluginManager:refreshHome()
     self:refreshPluginList()
     local menu = self._home_menu
     if not menu then return end
-    pcall(function()
+    safe_call(function()
         local status = self:wifiStatusLine()
         if status and menu.title_bar then menu.title_bar:setSubTitle(status, true) end
         menu:switchItemTable(nil, screen_menu_items(self:homeEntries()), -1)

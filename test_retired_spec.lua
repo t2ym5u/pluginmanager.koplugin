@@ -173,13 +173,56 @@ describe("Plugin Manager on a device with retired plugins", function()
     assert.is_truthy(table.concat(H.texts(), "\n"):find("3", 1, true))
   end)
 
+  -- A developer's install links common/ to the shared library's source.
+  -- Removing the plugin must delete the link, not the files behind it
+  -- (rm_rf followed links up to 1.7.7, audit 2026-12-08).
+  it("removes a symlink inside a plugin without deleting what it points to", function()
+    setup_device()
+    local outside = ROOT .. "/game-common-src"
+    write(outside .. "/screen_base.lua", "-- the developer's source\n")
+    sh(("rm -rf %q && ln -s %q %q"):format(PLUGINS .. "/arrowwords.koplugin/common",
+      outside, PLUGINS .. "/arrowwords.koplugin/common"))
+    local pm = load_pm()
+    pm:removeUnwanted({ { id = "arrowwords", dir = "arrowwords.koplugin" } })
+    H.drain()
+    assert.is_falsy(exists(PLUGINS .. "/arrowwords.koplugin"))
+    assert.is_truthy(exists(outside .. "/screen_base.lua"))
+  end)
+
+  -- Patch names come from a repository listing (audit 2026-12-08).
+  it("refuses a patch whose name leaves the patches directory, without downloading it", function()
+    setup_device()
+    local pm = load_pm()
+    H.fetched = {}
+    for _i, name in ipairs({ "1-../../evil.lua", "2-a/b.lua", ".1-hidden.lua", "notapatch.lua" }) do
+      local ok = pm:installPatchFile({ name = name, download_url = "https://raw.githubusercontent.com/a/b/main/" .. name })
+      assert.is_false(ok, name)
+    end
+    assert.are.equal(0, #H.fetched)
+  end)
+
+  it("removes a renamed plugin's old copy, never one the catalogue still lists", function()
+    setup_device()
+    write(PLUGINS .. "/taboo.koplugin/_meta.lua", 'return { fullname = "Taboo", version = "1.0" }\n')
+    write(PLUGINS .. "/tabou.koplugin/_meta.lua", 'return { fullname = "Tabou", version = "0.9" }\n')
+    local pm = load_pm()
+    local removed = pm:_cleanupRenamed({ plugins = {
+      { id = "taboo", dir = "taboo.koplugin", renamed_from = { "tabou", "2048", "pluginmanager" } },
+      { id = "2048", dir = "2048.koplugin" },
+    } })
+    assert.are.same({ "Tabou" }, removed)
+    assert.is_falsy(exists(PLUGINS .. "/tabou.koplugin"))
+    assert.is_truthy(exists(PLUGINS .. "/2048.koplugin/_meta.lua"))
+    assert.is_truthy(exists(PLUGINS .. "/pluginmanager.koplugin/main.lua"))
+  end)
+
   it("never installs a template, whatever lists it", function()
     setup_device()
     sh(("rm -rf %q"):format(PLUGINS .. "/_skeleton.koplugin"))
     local pm = load_pm()
     local ok, err = pm:installPlugin({
       id = "_skeleton", dir = "_skeleton.koplugin", fullname = "Skeleton", version = "0.1",
-      files = { "_meta.lua" }, raw_base_url = "https://x/_skeleton/",
+      files = { "_meta.lua" }, raw_base_url = "https://raw.githubusercontent.com/t2ym5u/_skeleton/",
     }, { plugins = {} })
     assert.is_false(ok)
     assert.is_truthy(err:find("_skeleton", 1, true))
