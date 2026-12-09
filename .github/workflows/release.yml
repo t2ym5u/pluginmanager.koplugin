@@ -18,18 +18,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # The version comes from a file in the repository: it reaches the
+      # shell steps below through env, never pasted into a script with
+      # ${{ }}, and must look like x.y.z (audit 2026-12-08).
       - name: Read version from _meta.lua
         id: meta
         run: |
-          version=$(grep -oP 'version\s*=\s*"\K[^"]+' _meta.lua)
+          version=$(grep -oP 'version\s*=\s*"\K[^"]+' _meta.lua | head -1)
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then
+            echo "::error::_meta.lua version is not x.y.z"
+            exit 1
+          fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - name: Check if release already exists
         id: check
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          if gh release view "v${{ steps.meta.outputs.version }}" &>/dev/null; then
+          if gh release view "v${VERSION}" &>/dev/null; then
             echo "release_exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "release_exists=false" >> "$GITHUB_OUTPUT"
@@ -86,9 +94,10 @@ jobs:
         if: steps.check.outputs.release_exists == 'false'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          gh release create "v${{ steps.meta.outputs.version }}" \
-            --title "v${{ steps.meta.outputs.version }}" \
+          gh release create "v${VERSION}" \
+            --title "v${VERSION}" \
             --notes "Extract \`${PLUGIN}.zip\` into your KOReader \`plugins/\` folder.
           The \`common/\` subdirectory is bundled in the archive." \
             "$ZIP"
